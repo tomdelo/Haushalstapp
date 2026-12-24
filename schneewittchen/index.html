@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Schneewittchens Zwergendorf</title>
+<meta name="claude:search" content="Aufbauspiel zum Märchen Schneewittchen und die sieben Zwerge. Man baut ein Zwergendorf in der Ansicht von oben aus, teilt sieben Zwerge zum Sammeln von Rohstoffen ein, rüstet Schneewittchen in einer drehbaren 3D Garderobe aus und kämpft in 3D gegen Wellen der bösen Königin. Bunter Comic Look, ähnlich wie Clash of Clans. City builder, strategy and action RPG browser game in German.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;800&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-v="village">
+<canvas id="gl" aria-label="Spielfeld"></canvas>
+<div id="bars"></div>
+<div id="floats"></div>
+
+<div class="hud" id="vh">
+  <button id="badge" data-a="go" data-v="hero" aria-label="Schneewittchen ansehen"><div id="face"></div><div id="xpb"><i></i></div><div id="lvstar"></div></button>
+  <button id="quest" data-a="quest" hidden></button>
+  <div id="res"></div>
+  <div id="side"><div id="bau" title="Freie Bautrupps"><s></s><b></b></div><button data-a="open" data-v="menu" aria-label="Einstellungen"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#2a1522" stroke-width="3.4" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button></div>
+  <div id="menu">
+    <button id="m_fight" data-a="open" data-v="nights"><s></s>Kampf</button>
+    <button id="m_hero" data-a="go" data-v="hero"><s></s>Garderobe<u></u></button>
+    <button id="m_dwarfs" data-a="open" data-v="zwerge"><s></s>Zwerge</button>
+    <button id="m_build" data-a="open" data-v="shop"><s></s>Bauen</button>
+  </div>
+  <div id="sel" hidden></div>
+</div>
+
+<div class="hud" id="hh"><button class="btn" data-a="go" data-v="village">Zum Dorf</button><div id="ward"></div></div>
+
+<div class="hud" id="bh">
+  <div id="hpw"><div id="hname"></div><div id="hpb"><i></i><b></b></div></div>
+  <div id="wvw"><div id="wname"></div><div id="wv"></div><button class="btn r" data-a="flee">Fliehen</button></div>
+  <div id="boss" hidden><b></b><div><i></i></div></div>
+  <div id="ban"></div>
+  <div id="say" hidden></div>
+  <div id="sk"></div>
+</div>
+<div id="joy" hidden><i></i></div>
+
+<div id="ov" hidden><div id="pn" role="dialog" aria-modal="true" aria-labelledby="pt"><header><h3 id="pt"></h3><button class="btn r" id="px" data-a="x" aria-label="Schließen">X</button></header><div id="pb"></div></div></div>
+<div id="toasts" role="status"></div>
+<div id="load"><h1>Schneewittchens Zwergendorf</h1><p>Die Zwerge heizen den Ofen an.</p></div>
+
+<script src="vendor/three.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/models.js"></script>
+<script src="js/state.js"></script>
+<script src="js/village.js"></script>
+<script src="js/battle.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
