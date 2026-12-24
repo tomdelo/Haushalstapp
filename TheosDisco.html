@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <title>Theos Disco</title>
-<meta name="claude:search" content="Eine Disco zum Selberprogrammieren. Man spielt Beats und eigene Songs ab, löst Geräusche und Lichteffekte über Pads aus, baut Beats im 16-Schritt-Raster und stellt eine Lichtshow aus acht Teilen zusammen. Oben tanzt eine gezeichnete Disco mit Kugel, Lasern und leuchtendem Tanzboden, unten liegt ein schwarzes DJ-Pult mit blauen, grünen und roten Pads. Auch: DJ App, Drumcomputer, Lichtshow, Beatmaker.">
+<meta name="claude:search" content="Eine Disco zum Selberprogrammieren mit frei belegbaren Tasten. Man spielt Beats und eigene Songs ab, löst Geräusche und Lichteffekte über Pads aus, baut Beats im 16-Schritt-Raster und stellt eine Lichtshow aus acht Teilen zusammen. Oben tanzt eine gezeichnete Disco mit Kugel, Lasern und leuchtendem Tanzboden, unten liegt ein schwarzes DJ-Pult mit blauen, grünen und roten Pads. Auch: DJ App, Drumcomputer, Lichtshow, Beatmaker.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0b0a12">
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&display=swap" rel="stylesheet">
@@ -50,6 +50,8 @@ section{margin-top:36px}
 #show li{background:var(--case);border:2px solid #34323f;border-radius:12px;padding:10px;display:grid;gap:8px}
 #show li.cur{border-color:#fff;background:#3a3847}
 #show select{width:100%;padding:4px 6px}
+#act{width:100%}#lmsg{min-height:24px;margin:10px 0;color:#ffe14a}#maps{list-style:none;padding:0;margin:0 0 14px;display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr))}
+#maps li{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;background:var(--case);border:2px solid #34323f;border-radius:12px;padding:8px 8px 8px 14px}#maps li.hit{border-color:#fff;background:#3a3847}#maps span{color:var(--soft)}
 #msg{min-height:24px;margin:10px 0 0}
 ol.how{padding-left:22px;max-width:70ch}ol.how li{margin-bottom:8px}
 @media(max-width:700px){.decks{grid-template-columns:1fr}#lights{grid-template-columns:repeat(3,minmax(0,1fr))}#show{grid-template-columns:repeat(2,minmax(0,1fr))}.desk{padding:14px}.pads button{font-size:14px}}
@@ -90,6 +92,13 @@ ol.how{padding-left:22px;max-width:70ch}ol.how li{margin-bottom:8px}
 <p class="note">Tippe Felder an. Jede Reihe ist ein Instrument, jede Spalte ein Schritt. Mit den roten Pads wechselst du den Beat.</p>
 <div class="scroll"><div id="seq"></div></div>
 <div class="bar" style="margin-top:10px"><button id="clear">Leeren</button><button id="reset">Original zurückholen</button></div></section>
+
+<section><h2>Tasten vom Pult belegen</h2>
+<p class="note">Wähle, was passieren soll, tippe auf Anlernen und drücke dann die Taste. Bei den Soundclip Pads erkennt die App den Klang, deshalb drückst du sie dreimal. Tastatur, Nummernblock, Gamepad und MIDI gehen mit einem Druck.</p>
+<div class="bar"><label class="sl" for="act">Das soll passieren<select id="act"></select></label><button id="learn">Anlernen</button><button id="ears" aria-pressed="false">Pult Tasten hören</button></div>
+<p id="lmsg" role="status"></p>
+<ul id="maps"></ul>
+<p class="note">Am besten klappt es, wenn das Pult nur die Pads spielt und die Musik der App aus einem anderen Lautsprecher kommt. Noch sicherer ist ein Kabel vom Line Out des Pults in den Mikrofoneingang des Laptops.</p></section>
 
 <section><h2>Mit dem DJ Pult verbinden</h2>
 <ol class="how">
@@ -218,16 +227,76 @@ const say=t=>$('msg').textContent=t;
 function load(i){song=(i+songs.length)%songs.length;if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(songs[song]);tag.src=url;tag.play().catch(()=>say('Dieser Song lässt sich hier nicht abspielen.'));say('Es läuft: '+songs[song].name)}
 $('files').onchange=e=>{const f=[...e.target.files];if(!f.length)return;songs=f;if(micOn)micOff();S.xf=100;boot();mix();if(!running)start();load(0);$('next').hidden=f.length<2;e.target.value='';ui()};
 $('next').onclick=()=>{if(!running)start();load(song+1)};tag.onended=()=>load(song+1);
-if(self===top&&navigator.mediaDevices?.getUserMedia)$('mic').hidden=$('michint').hidden=false;
-function micOff(){micOn=false;micSrc?.disconnect();micStream?.getTracks().forEach(t=>t.stop());micStream=null;mix()}
-$('mic').onclick=async()=>{if(micOn){micOff();if(running&&songs.length)tag.play().catch(()=>{});say('');ui();return}boot();
-  try{micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
-    micSrc=ac.createMediaStreamSource(micStream);micSrc.connect(lagNode);micOn=true;tag.pause();if(!running){await start();tag.pause()}mix();say('Ich höre zu. Spielt etwas auf dem Pult, das Licht tanzt mit.')}
+const canMic=!!navigator.mediaDevices?.getUserMedia;if(canMic)$('mic').hidden=$('michint').hidden=false;
+let micBusy;
+function openMic(){boot();if(micStream)return Promise.resolve();return micBusy??=(async()=>{try{
+  micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});micSrc=ac.createMediaStreamSource(micStream)}finally{micBusy=null}})()}
+function freeMic(){if(micOn||earOn||learn)return;micSrc?.disconnect();micStream?.getTracks().forEach(t=>t.stop());micStream=micSrc=null}
+function micOff(){micOn=false;try{micSrc?.disconnect(lagNode)}catch(e){}freeMic();mix()}
+$('mic').onclick=async()=>{if(micOn){micOff();if(running&&songs.length)tag.play().catch(()=>{});say('');ui();return}
+  try{await openMic();micSrc.connect(lagNode);micOn=true;tag.pause();if(!running){await start();tag.pause()}mix();say('Ich höre zu. Spielt etwas auf dem Pult, das Licht tanzt mit.')}
   catch(e){say('Kein Zugriff auf das Mikrofon. Bitte im Browser erlauben.')}ui()};
 $('full').onclick=()=>{const s=$('stage'),f=!s.classList.contains('full');s.classList.toggle('full',f);$('full').textContent=f?'Zurück':'Vollbild';
   if(f)s.requestFullscreen?.().catch(()=>{});else if(document.fullscreenElement)document.exitFullscreen()};
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement){$('stage').classList.remove('full');$('full').textContent='Vollbild'}});
-addEventListener('keydown',e=>{if(e.repeat||e.ctrlKey||e.metaKey||e.altKey||e.target.closest?.('select'))return;
+/* ---------- Tasten anlernen ---------- */
+const ACTS=[...SOUND.map((x,i)=>['Geräusch',x[0],'#sounds',i]),...LIGHT.map((x,i)=>['Licht',x,'#lights',i]),...BEAT.map((x,i)=>['Beat',x,'#beats',i]),...BANG.map((x,i)=>['Knaller',x[0],'#beats',i+4]),
+ ['Steuerung','Start und Stopp','#play'],['Steuerung','Nächster Song','#next'],['Steuerung','Show an und aus','#auto'],['Steuerung','Show würfeln','#dice']];
+const aName=i=>ACTS[i][0]+': '+ACTS[i][1];
+$('act').innerHTML=[...new Set(ACTS.map(a=>a[0]))].map(g=>`<optgroup label="${g}">${ACTS.map((a,i)=>a[0]===g?`<option value="${i}">${a[1]}</option>`:'').join('')}</optgroup>`).join('');
+let maps=[],learn=null,earOn=false,ear,muteEar=0;
+try{const o=JSON.parse(localStorage.getItem('theosTasten'));if(Array.isArray(o))maps=o.filter(m=>ACTS[m.a]&&m.id)}catch(e){}
+const tell=t=>$('lmsg').textContent=t;
+function showMaps(){try{localStorage.setItem('theosTasten',JSON.stringify(maps))}catch(e){}
+  $('maps').replaceChildren(...maps.map(m=>{const l=document.createElement('li'),d=document.createElement('div'),s=document.createElement('span'),b=document.createElement('button');
+    s.textContent=m.n+' ';d.append(s,document.createElement('br'),aName(m.a));b.textContent='Löschen';b.setAttribute('aria-label',m.n+' löschen');b.onclick=()=>{maps=maps.filter(x=>x!==m);showMaps()};l.append(d,b);return l}));
+  $('ears').hidden=!canMic;press($('ears'),earOn);$('ears').textContent=earOn?'Ich höre auf das Pult':'Pult Tasten hören';$('learn').textContent=learn?'Abbrechen':'Anlernen'}
+function fire(m){const a=ACTS[m.a];muteEar=performance.now()+(a[2]==='#sounds'?700:0);document.querySelector(a[2]+(a[3]===undefined?'':` [data-i="${a[3]}"]`)).click();
+  const l=$('maps').children[maps.indexOf(m)];if(l)flash(l)}
+function keep(m){maps=maps.filter(x=>x.id!==m.id);maps.push(m);learn=null;tell(m.n+' ist jetzt belegt mit '+aName(m.a)+'.')}
+// Digitale Taste: true, wenn sie angelernt oder belegt ist
+function digital(id,n){if(learn){keep({id,n,a:learn.a});if(!earOn)earStop();showMaps();return true}const m=maps.find(x=>x.id===id);if(m)fire(m);return!!m}
+// Klang: 40 Tonbereiche mal 10 Zeitpunkte ab dem Anschlag
+const N=1024;
+function spec(x,o){const re=new Float32Array(N),im=new Float32Array(N);for(let i=0,j=0;i<N;i++){re[j]=(x[o+i]||0)*(.5-.5*Math.cos(TAU*i/N));let b=N>>1;while(j&b){j^=b;b>>=1}j|=b}
+  for(let L=2;L<=N;L*=2)for(let k=0;k<L/2;k++){const wr=Math.cos(TAU*k/L),wi=-Math.sin(TAU*k/L);for(let i=k;i<N;i+=L){const q=i+L/2,tr=re[q]*wr-im[q]*wi,ti=re[q]*wi+im[q]*wr;re[q]=re[i]-tr;im[q]=im[i]-ti;re[i]+=tr;im[i]+=ti}}
+  const P=new Float32Array(N/2);for(let i=0;i<N/2;i++)P[i]=re[i]*re[i]+im[i]*im[i];return P}
+function print(x,sr){const f=[];for(let t=0;t<10;t++){const P=spec(x,Math.floor(t*.028*sr));for(let b=0;b<40;b++){const lo=Math.max(1,Math.floor(120*75**(b/40)*N/sr)),hi=Math.max(lo+1,Math.floor(120*75**((b+1)/40)*N/sr));let e=0;for(let i=lo;i<hi&&i<N/2;i++)e+=P[i];f.push(e/(hi-lo))}}
+  const top=Math.max(...f,1e-12);let v=f.map(e=>Math.max(-4,Math.log10(e/top+1e-9)));const mean=v.reduce((a,b)=>a+b)/v.length;v=v.map(e=>e-mean);const n=Math.hypot(...v)||1;return v.map(e=>+(e/n).toFixed(4))}
+const same=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0);
+function heard(fp){
+  if(learn){if(learn.fp.length&&same(learn.fp[0],fp)<.72){learn.fp=[fp];tell('Das klang anders. Nochmal von vorn: dieselbe Taste noch zweimal drücken, mit kurzer Pause.');return}
+    learn.fp.push(fp);const k=3-learn.fp.length;if(k){tell(`Gehört. Noch ${k}mal dieselbe Taste drücken, mit kurzer Pause.`);return}
+    const twin=best(fp),n=1+Math.max(0,...maps.filter(m=>m.fp).map(m=>+m.id.slice(6)||0)),a=learn.a;
+    if(twin.s>.93)keep({...twin.m,fp:learn.fp,a});else keep({id:'klang:'+n,n:'Pult Taste '+n,a,fp:learn.fp});
+    earOn=true;showMaps();return}
+  const h=best(fp);if(h.s>.74&&h.s-h.next>.03){fire(h.m);tell('Erkannt: '+h.m.n)}else tell('Etwas gehört, aber keine belegte Taste erkannt.')}
+function best(fp){const r=maps.filter(m=>m.fp).map(m=>({m,s:Math.max(...m.fp.map(q=>same(q,fp)))})).sort((a,b)=>b.s-a.s);return{m:r[0]?.m,s:r[0]?.s??0,next:r[1]?.s??0}}
+function earStart(){if(ear)return;const sr=ac.sampleRate,need=Math.ceil(.252*sr)+N,B=256,node=ac.createScriptProcessor(1024,1,1),out=ac.createGain();out.gain.value=0;
+  let env=.02,rec=null,at=0,wait=.3*sr,prev=new Float32Array(B);
+  node.onaudioprocess=e=>{const x=e.inputBuffer.getChannelData(0);
+    for(let o=0;o<x.length;o+=B){const c=x.slice(o,o+B);
+      if(rec){rec.set(c.subarray(0,Math.min(B,need-at)),at);at+=B;if(at>=need){const q=rec;rec=null;wait=.15*sr;if(performance.now()>muteEar)heard(print(q,sr))}}
+      let p=0;for(const v of c)p+=v*v;p=Math.sqrt(p/B);
+      if(!rec){if(wait>0)wait-=B;else if(p>.006&&p>env*3){rec=new Float32Array(need);rec.set(prev);rec.set(c,B);at=2*B}}
+      env+=(p-env)*(p>env?.02:.06);prev=c}};
+  micSrc.connect(node);node.connect(out);out.connect(ac.destination);ear={node,out}}
+function earStop(){if(ear){try{micSrc?.disconnect(ear.node)}catch(e){}ear.node.onaudioprocess=null;ear.node.disconnect();ear.out.disconnect();ear=null}freeMic()}
+async function listen(){try{await openMic();if(learn||earOn)earStart();else freeMic();return true}catch(e){return false}}
+let midi;
+async function midiOn(){if(midi||!navigator.requestMIDIAccess)return;try{midi=await navigator.requestMIDIAccess();const hook=()=>midi.inputs.forEach(i=>i.onmidimessage=e=>{const[s,d,v]=e.data,t=s>>4;
+  if((t===9&&v>0)||(t===11&&v>63))digital(`midi:${s}:${d}`,`${i.name||'MIDI'} Taste ${d}`)});hook();midi.onstatechange=hook}catch(e){}}
+const padWas={};setInterval(()=>{let g=[];try{g=navigator.getGamepads?.()||[]}catch(e){}for(const p of g)if(p)p.buttons.forEach((b,i)=>{const k=`pad:${p.index}:${i}`;if(b.pressed&&!padWas[k])digital(k,'Gamepad Taste '+(i+1));padWas[k]=b.pressed})},40);
+$('learn').onclick=async()=>{if(learn){learn=null;if(!earOn)earStop();tell('');showMaps();return}
+  learn={a:+$('act').value,fp:[]};$('learn').blur();showMaps();tell('Einen Moment, ich mache das Mikrofon an.');midiOn();const ok=canMic&&await listen();if(!learn)return;
+  tell(ok?'Jetzt die Taste am Pult dreimal drücken, mit kurzer Pause. Oder einmal eine Taste an Tastatur oder Gamepad.':'Kein Mikrofon verfügbar. Jetzt eine Taste an Tastatur, Gamepad oder MIDI Gerät drücken.')};
+$('ears').onclick=async()=>{if(earOn){earOn=false;if(!learn)earStop();tell('');showMaps();return}earOn=true;if(await listen())tell(maps.some(m=>m.fp)?'Ich höre zu. Drück eine belegte Taste.':'Ich höre zu, aber es ist noch keine Pult Taste angelernt.');else{earOn=false;tell('Kein Zugriff auf das Mikrofon. Bitte im Browser erlauben.')}showMaps()};
+if(maps.some(m=>m.id.startsWith('midi')))midiOn();
+addEventListener('keydown',e=>{
+  if(learn&&e.key==='Escape'){$('learn').click();return}
+  if(!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!/^(Tab|Shift|Control|Alt|Meta|Escape)/.test(e.key)&&(learn||!e.target.closest?.('select,input'))&&(learn||maps.some(m=>m.id==='key:'+(e.code||e.key)))){
+    e.preventDefault();digital('key:'+(e.code||e.key),'Taste '+(e.key===' '?'Leertaste':e.key.length===1?e.key.toUpperCase():e.key));return}
+  if(e.repeat||e.ctrlKey||e.metaKey||e.altKey||e.target.closest?.('select'))return;
   if(e.key>='1'&&e.key<='8')sound(e.key-1);
   if(e.key==='Escape'&&$('stage').classList.contains('full')&&!document.fullscreenElement)$('full').click();
   if(e.key===' '&&!e.target.closest?.('button,input')){e.preventDefault();$('play').click()}});
@@ -313,7 +382,7 @@ function draw(now){requestAnimationFrame(draw);if(!W)return;
   conf=conf.filter(q=>(q.l-=raw)>0&&q.y<1.1);for(const q of conf){q.vy+=raw*.9;q.vx*=1-raw;q.vy=Math.min(q.vy,.32);q.x+=q.vx*raw;q.y+=q.vy*raw;q.a+=raw*5;c.save();c.translate(q.x*W,q.y*H);c.rotate(q.a);c.fillStyle=hs(q.h,95,62);c.fillRect(-5,-3,10,6*Math.abs(Math.cos(q.a))+1);c.restore()}
   party=Math.max(0,party-raw);if(dark>0){dark-=raw;c.fillStyle=`rgba(4,2,12,${Math.min(.93,Math.max(0,dark)*2)})`;c.fillRect(0,0,W,H)}
 }
-ui();requestAnimationFrame(draw);
+ui();showMaps();requestAnimationFrame(draw);
 }
 </script>
 </body>
